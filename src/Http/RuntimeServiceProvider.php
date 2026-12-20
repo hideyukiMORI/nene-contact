@@ -368,6 +368,10 @@ final readonly class RuntimeServiceProvider implements ServiceProviderInterface
 
                     $cors = new PublicCorsMiddleware($publicFormReader);
 
+                    // Per-route body cap: 64 KiB for JSON, a larger one for the two multipart upload
+                    // endpoints. Sits after $cors so a public 413 still carries the per-form CORS header.
+                    $bodyCap = new RequestBodyCapMiddleware($problemDetails, $streamFactory);
+
                     // Unified auth for the records ingest endpoint POST /api/submissions (embed
                     // 案1, #388). This one path is carved out of the NENE2 static-key gate below
                     // (machineApiKeyExcludedPaths) so a Bearer service token can reach it; the
@@ -394,7 +398,7 @@ final readonly class RuntimeServiceProvider implements ServiceProviderInterface
                         domainExceptionHandlers: $exceptionHandlers,
                         requestIdHolder: $requestIdHolder,
                         routeRegistrars: $routeRegistrars,
-                        authMiddleware: [$cors, $throttle, $orgResolver, $serviceApiAuth, $adminAuth, $capability],
+                        authMiddleware: [$cors, $bodyCap, $throttle, $orgResolver, $serviceApiAuth, $adminAuth, $capability],
                         debug: $config->debug,
                         machineApiKeyProtectedPaths: [],
                         // The MCP agent read surface stays on the static machine key; the records
@@ -402,7 +406,9 @@ final readonly class RuntimeServiceProvider implements ServiceProviderInterface
                         // (embed 案1, #388) so a Bearer service token can reach it.
                         machineApiKeyExcludedPaths: ['/api/submissions'],
                         machineApiKeyProtectedPathPrefixes: ['/api/'],
-                        requestMaxBodyBytes: 64 * 1024,
+                        // The framework's single global cap is only the ceiling; the real per-route
+                        // limit (64 KiB JSON / upload caps) is RequestBodyCapMiddleware above.
+                        requestMaxBodyBytes: RequestBodyCapMiddleware::CEILING,
                         problemDetailsBaseUrl: $config->problemDetailsBaseUrl,
                         // Opt-in の X-Authorization フォールバック受け口（NENE2 #1558・ADR 0019）。
                         // 前段 proxy が標準 Authorization を剥がす共有ホスティング（HETEML 型 Tier A）で、

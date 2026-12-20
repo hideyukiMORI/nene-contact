@@ -69,7 +69,7 @@ Gates run by `composer check`: `phpunit` (155 tests), `phpstan` (level 8), `php-
 | CORS not `*` | `PublicCorsMiddleware` **reflects** the request Origin only when allowed — never `*`. |
 | Rate limit | `RateLimit/PublicSubmitThrottleMiddleware` (per IP + per form → 429); `tests/RateLimit/PublicSubmitThrottleMiddlewareTest.php`. |
 | Honeypot | `SubmitPublicFormHandler` accepts silently (204) on a filled honeypot; stores nothing (ADR 0010). |
-| Body cap | `RuntimeApplicationFactory(requestMaxBodyBytes: 64 * 1024)` in `RuntimeServiceProvider`. |
+| Body cap | `RequestBodyCapMiddleware` (64 KiB for JSON routes; the attachment and media upload endpoints get their own cap). The framework's global `requestMaxBodyBytes` is only the ceiling. |
 | No PII in URLs | Public routes key on `public_form_key` and numeric ids only (`SubmissionRouteRegistrar`); no email/PII path or query params. |
 
 **Verdict: PASS** ([ADR 0010](../adr/0010-embed-public-api-security.md)).
