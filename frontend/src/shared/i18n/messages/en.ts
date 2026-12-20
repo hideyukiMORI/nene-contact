@@ -2,6 +2,20 @@ import type { MessageCatalog } from '@/shared/i18n/messages/ja';
 
 // en is a Partial of the authoritative ja catalog; missing keys fall back to ja.
 export const en: Partial<MessageCatalog> = {
+  'fc.file.formats': 'Allowed file formats',
+  'fc.file.image': 'Images',
+  'fc.file.imageSub': 'JPG, PNG, GIF, WebP',
+  'fc.file.pdf': 'PDF',
+  'fc.file.doc': 'Documents',
+  'fc.file.docSub': 'Word, Excel, CSV, TXT',
+  'fc.file.noneWarn': 'Choose at least one format.',
+  'fc.file.formatNote': 'Only selected formats are accepted.',
+  'fc.file.sizeCount': 'File size and count',
+  'fc.file.size': 'Limit per file',
+  'fc.file.count': 'Number of files',
+  'fc.file.single': 'Single',
+  'fc.file.multiple': 'Multiple',
+  'fc.file.maxCount': 'Maximum files',
   'common.loading': 'Loading…',
   'common.retry': 'Retry',
   'common.signOut': 'Sign out',

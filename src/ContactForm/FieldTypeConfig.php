@@ -22,7 +22,7 @@ final readonly class FieldTypeConfig
     private const DATE_MODES = ['date', 'datetime', 'time'];
     private const DATE_RANGES = ['none', 'future', 'past', 'between'];
     private const DATE_DEFAULTS = ['none', 'today'];
-    private const FILE_SIZES = [5, 10, 25];
+    private const FILE_SIZES = [5, 10, 25, 50];
     private const MAX_LEN = 9999;
 
     /**
@@ -129,11 +129,11 @@ final readonly class FieldTypeConfig
     private static function fileConfig(array $raw): array
     {
         $multiple = (bool) ($raw['multiple'] ?? false);
-        $size = self::int($raw['max_size'] ?? 10, 5, 25, 10);
+        $size = self::int($raw['max_size'] ?? 10, 5, 50, 10);
 
         return [
-            'fmt_image' => (bool) ($raw['fmt_image'] ?? false),
-            'fmt_pdf' => (bool) ($raw['fmt_pdf'] ?? false),
+            'fmt_image' => (bool) ($raw['fmt_image'] ?? true),
+            'fmt_pdf' => (bool) ($raw['fmt_pdf'] ?? true),
             'fmt_doc' => (bool) ($raw['fmt_doc'] ?? false),
             'max_size' => in_array($size, self::FILE_SIZES, true) ? $size : 10,
             'multiple' => $multiple,
