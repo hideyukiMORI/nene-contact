@@ -1,4 +1,5 @@
 export { useSubmissionAttachmentsQuery } from '@/entities/submission-attachment/queries';
+export { useDownloadSubmissionAttachmentMutation } from '@/entities/submission-attachment/mutations';
 export {
   toSubmissionAttachment,
   toSubmissionAttachmentList,

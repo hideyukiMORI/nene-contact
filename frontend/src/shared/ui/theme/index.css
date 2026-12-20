@@ -6316,6 +6316,30 @@ a.t:hover {
   padding: 6px 10px;
   font-size: 12.5px;
 }
+.file-chip-wrap {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+}
+button.file-chip {
+  background: none;
+  color: inherit;
+  font-family: inherit;
+  cursor: pointer;
+  text-align: left;
+}
+button.file-chip:hover {
+  border-color: var(--ex-brand);
+}
+button.file-chip:disabled {
+  cursor: progress;
+  opacity: 0.6;
+}
+.file-chip-err {
+  color: var(--ex-danger);
+  font-size: 12px;
+}
 .file-chip .fn {
   font-weight: 600;
   overflow-wrap: anywhere;

@@ -13,6 +13,7 @@ import {
   type DraftField,
 } from '@/entities/contact-form';
 import {
+  useDownloadSubmissionAttachmentMutation,
   useSubmissionAttachmentsQuery,
   type SubmissionAttachment,
 } from '@/entities/submission-attachment';
@@ -86,12 +87,41 @@ function formatBytes(bytes: number): string {
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 }
 
-function FileChip({ attachment }: { attachment: SubmissionAttachment }): ReactNode {
+// One attachment, downloadable: the bytes come through the audited admin endpoint, so the
+// chip is a button (a plain link could not carry the console's auth header).
+function FileChip({
+  submissionId,
+  attachment,
+}: {
+  submissionId: number;
+  attachment: SubmissionAttachment;
+}): ReactNode {
+  const { t } = useI18n();
+  const download = useDownloadSubmissionAttachmentMutation(submissionId);
   return (
-    <span className="file-chip">
-      <Icon name="file" size={14} />
-      <span className="fn">{attachment.originalFilename}</span>
-      <span className="fs">{formatBytes(attachment.sizeBytes)}</span>
+    <span className="file-chip-wrap">
+      <button
+        type="button"
+        className="file-chip"
+        disabled={download.isPending}
+        aria-label={t('submission.attachment.download', { name: attachment.originalFilename })}
+        onClick={() => {
+          download.mutate(attachment);
+        }}
+      >
+        <Icon name="file" size={14} />
+        <span className="fn">{attachment.originalFilename}</span>
+        <span className="fs">
+          {download.isPending
+            ? t('submission.attachment.downloading')
+            : formatBytes(attachment.sizeBytes)}
+        </span>
+      </button>
+      {download.isError ? (
+        <span className="file-chip-err" role="alert">
+          {t('submission.attachment.downloadError')}
+        </span>
+      ) : null}
     </span>
   );
 }
@@ -245,7 +275,7 @@ export function SubmissionDetail({ submissionId }: { submissionId: number }): Re
                     {row.fieldType === 'file' && fieldAttachments.length > 0 ? (
                       <div className="v">
                         {fieldAttachments.map((a) => (
-                          <FileChip key={a.id} attachment={a} />
+                          <FileChip key={a.id} submissionId={submission.id} attachment={a} />
                         ))}
                       </div>
                     ) : (
