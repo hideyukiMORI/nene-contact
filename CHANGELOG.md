@@ -7,8 +7,9 @@ at PR granularity. References are `(#issue → #PR)`.
 
 ## 2026-12-20 — attachments accept Excel and Word files (deployed to production)
 
-Deploy to `contact.ayane.co.jp` on the day of the merge: **one backend file**
-(`src/Attachment/UploadAttachmentHandler.php`), no migration, no console or widget change.
+Deploy to `contact.ayane.co.jp` on the day of the merge: **three backend files** in two waves
+(`src/Attachment/UploadAttachmentHandler.php`, then the two files of the fix below), no migration,
+no console or widget change.
 References are `(#issue → #PR)`.
 
 ### Changed
@@ -22,6 +23,19 @@ References are `(#issue → #PR)`.
   **Macro-enabled files stay rejected** (`.xlsm` / `.docm`, and legacy files carrying a VBA
   project), as does a plain zip. The console's per-field size setting (5 / 10 / 25 MB) is display
   configuration and is not what the server enforces. (#608)
+
+### Fixed
+
+- **Uploads over 64 KiB are no longer rejected with 413.** The framework's single global body
+  cap (64 KiB) also covered the two multipart upload endpoints, so the attachment endpoint only
+  ever stored files under 64 KiB — measured on production right after the change above, where a
+  4 MB `.xlsx` returned `payload-too-large`. The cap is now per route
+  (`RequestBodyCapMiddleware`): 64 KiB for JSON routes, the attachment cap plus multipart framing
+  for `POST /public/forms/{public_form_key}/attachments`, the media cap plus framing for
+  `POST /admin/media`. The middleware runs after the per-form CORS middleware, so an oversized
+  public upload is readable by the embedding page as a 413 instead of surfacing as a CORS
+  failure. Deployed the same day: two backend files (`src/Http/RequestBodyCapMiddleware.php`,
+  `src/Http/RuntimeServiceProvider.php`). (#612)
 
 ## 2026-08-15 — the embed distribution becomes reachable under SRI (deployed to production)
 
