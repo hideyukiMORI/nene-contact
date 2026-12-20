@@ -967,9 +967,11 @@ paths:
       operationId: uploadAttachment
       summary: Upload a file attachment for a form (embed widget)
       description: >
-        Multipart upload (field `file`) for the form's file field (D12). Enforces size cap +
-        content-type allowlist + virus-scan hook. Returns an attachment_id to include as
-        `attachment_ids` on the subsequent submit.
+        Multipart upload (field `file`) for the form's file field (D12). Enforces a 50 MB size
+        cap + content-type allowlist + virus-scan hook. The type is decided from the bytes:
+        PDF, PNG / JPEG / GIF / WebP, plain text, CSV, Excel (.xlsx / .xls) and Word
+        (.docx / .doc). Macro-enabled Office files are rejected. Returns an attachment_id to
+        include as `attachment_ids` on the subsequent submit.
       security: []
       parameters:
         - { $ref: '#/components/parameters/PublicFormKeyPath' }
