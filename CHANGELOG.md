@@ -24,6 +24,14 @@ References are `(#issue → #PR)`.
   project), as does a plain zip. The console's per-field size setting (5 / 10 / 25 MB) is display
   configuration and is not what the server enforces. (#608)
 
+### Added
+
+- **A submission's attachments can be downloaded from the console.** The inquiry detail listed
+  attachments as display-only chips; the audited download endpoint existed but nothing called it,
+  so an operator could not open a file a visitor attached. The chip is now a button that fetches
+  the bytes through `GET /admin/submissions/{id}/attachments/{attachmentId}` and saves them under
+  the original filename. Console redeployed the same day. (#615)
+
 ### Fixed
 
 - **Uploads over 64 KiB are no longer rejected with 413.** The framework's single global body

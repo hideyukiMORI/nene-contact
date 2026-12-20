@@ -163,4 +163,58 @@ describe('SubmissionDetail', () => {
 
     expect(await screen.findByText('called the customer')).toBeInTheDocument();
   });
+
+  it('downloads an attachment through the audited endpoint when its chip is pressed', async () => {
+    const form = formBody();
+    form.fields.push({
+      field_type: 'file',
+      name: 'attachment',
+      label: { ja: '資料' },
+      required: false,
+    });
+    let requested = 0;
+    server.use(
+      http.get(DETAIL, () => HttpResponse.json(detailBody())),
+      http.get(NOTES, () => HttpResponse.json({ items: [] })),
+      http.get(FORM, () => HttpResponse.json(form)),
+      http.get(ATTACH, () =>
+        HttpResponse.json({
+          items: [
+            {
+              id: 5,
+              field_name: 'attachment',
+              original_filename: '在庫.xlsx',
+              content_type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+              size_bytes: 2048,
+            },
+          ],
+        }),
+      ),
+      http.get(`${ATTACH}/5`, () => {
+        requested += 1;
+        return new HttpResponse('bytes', {
+          headers: { 'Content-Type': 'application/octet-stream' },
+        });
+      }),
+    );
+    const createObjectURL = vi.fn(() => 'blob:x');
+    const revokeObjectURL = vi.fn();
+    vi.stubGlobal('URL', Object.assign(URL, { createObjectURL, revokeObjectURL }));
+    const saved: string[] = [];
+    const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (
+      this: HTMLAnchorElement,
+    ) {
+      saved.push(this.download);
+    });
+
+    renderDetail();
+    await userEvent.click(await screen.findByRole('button', { name: '在庫.xlsx をダウンロード' }));
+
+    await waitFor(() => {
+      expect(saved).toEqual(['在庫.xlsx']);
+    });
+    expect(requested).toBe(1);
+    expect(revokeObjectURL).toHaveBeenCalledWith('blob:x');
+    click.mockRestore();
+  });
 });
