@@ -61,6 +61,33 @@ final class PublicCorsMiddlewareTest extends TestCase
         return $origin === '' ? $request : $request->withHeader('Origin', $origin);
     }
 
+    public function test_upload_errors_are_readable_only_from_allowed_origins(): void
+    {
+        $middleware = $this->middleware(['https://ops.example.com']);
+        $request = (new ServerRequest('POST', '/public/forms/k/attachments'))->withHeader('Origin', 'https://ops.example.com');
+        foreach ([413, 422] as $status) {
+            $handler = $this->createStub(RequestHandlerInterface::class);
+            $error = new Response($status, ['Vary' => 'Accept-Encoding'], 'rejected');
+            $handler->method('handle')->willReturn($error);
+            $response = $middleware->process($request, $handler);
+            self::assertSame($status, $response->getStatusCode());
+            self::assertSame('rejected', (string) $response->getBody());
+            self::assertSame('https://ops.example.com', $response->getHeaderLine('Access-Control-Allow-Origin'));
+            self::assertSame(['Accept-Encoding', 'Origin'], $response->getHeader('Vary'));
+            self::assertSame($error, $middleware->process($request->withHeader('Origin', 'https://other.example.com'), $handler));
+            self::assertSame($error, $middleware->process($request->withMethod('OPTIONS'), $handler));
+        }
+    }
+
+    public function test_lookup_failure_preserves_the_response_without_granting_access(): void
+    {
+        $reader = $this->createStub(PublicFormReaderInterface::class);
+        $reader->method('findByPublicFormKey')->willThrowException(new \RuntimeException('Unavailable'));
+        $middleware = new PublicCorsMiddleware($reader);
+        $response = $middleware->process($this->publicRequest('POST', 'https://ops.example.com'), $this->passthrough());
+        self::assertFalse($response->hasHeader('Access-Control-Allow-Origin'));
+    }
+
     public function test_reflects_allowed_origin_on_actual_response(): void
     {
         $response = $this->middleware(['https://ops.example.com'])

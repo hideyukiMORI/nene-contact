@@ -33,16 +33,32 @@ final readonly class PublicCorsMiddleware implements MiddlewareInterface
     {
         $response = $handler->handle($request);
 
-        $formKey = $this->publicFormKey($request);
-        $origin = $request->getHeaderLine('Origin');
-
-        if ($formKey === null || $origin === '' || !$this->originAllowed($formKey, $origin)) {
+        if (strtoupper($request->getMethod()) === 'OPTIONS' || $response->getStatusCode() >= 500) {
             return $response;
         }
 
-        return $response
-            ->withHeader('Access-Control-Allow-Origin', $origin)
-            ->withHeader('Vary', 'Origin');
+        $formKey = $this->publicFormKey($request);
+        $origin = $request->getHeaderLine('Origin');
+
+        if ($formKey === null || $origin === '') {
+            return $response;
+        }
+
+        // This middleware is outside the framework exception handler. Fail closed
+        // if the policy cannot be loaded, preserving the original response.
+        try {
+            if (!$this->originAllowed($formKey, $origin)) {
+                return $response;
+            }
+        } catch (\Throwable) {
+            return $response;
+        }
+
+        if (!in_array('origin', array_map('trim', explode(',', strtolower($response->getHeaderLine('Vary')))), true)) {
+            $response = $response->withAddedHeader('Vary', 'Origin');
+        }
+
+        return $response->withHeader('Access-Control-Allow-Origin', $origin);
     }
 
     private function publicFormKey(ServerRequestInterface $request): ?string
