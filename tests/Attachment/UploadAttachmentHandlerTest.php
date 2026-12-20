@@ -100,6 +100,105 @@ final class UploadAttachmentHandlerTest extends TestCase
             ->handle($this->request('#!/bin/sh' . "\n" . 'rm -rf /', 'evil.sh'));
     }
 
+    /** Smallest byte layout the handler needs to recognise an OOXML container. */
+    private function ooxml(string ...$parts): string
+    {
+        $bytes = '';
+        foreach (['[Content_Types].xml', ...$parts] as $part) {
+            $bytes .= "PK\x03\x04" . str_repeat("\x00", 22) . pack('v', strlen($part)) . "\x00\x00" . $part . '<x/>';
+        }
+
+        return $bytes;
+    }
+
+    /** Smallest byte layout the handler needs to recognise an OLE compound file. */
+    private function ole(string ...$entries): string
+    {
+        $bytes = "\xD0\xCF\x11\xE0\xA1\xB1\x1A\xE1" . str_repeat("\x00", 504);
+        foreach ($entries as $entry) {
+            $bytes .= (string) mb_convert_encoding($entry, 'UTF-16LE', 'UTF-8') . str_repeat("\x00", 64);
+        }
+
+        return $bytes;
+    }
+
+    private function storedType(string $bytes, string $filename): string
+    {
+        $repo = new InMemoryAttachmentRepository();
+        $response = $this->handler($this->reader(true), $repo, new InMemoryAttachmentStorage())
+            ->handle($this->request($bytes, $filename));
+
+        self::assertSame(201, $response->getStatusCode());
+
+        return $repo->created[0]->contentType;
+    }
+
+    public function test_accepts_excel_and_word_files(): void
+    {
+        self::assertSame(
+            'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+            $this->storedType($this->ooxml('xl/workbook.xml'), 'stock.xlsx'),
+        );
+        self::assertSame(
+            'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+            $this->storedType($this->ooxml('word/document.xml'), 'spec.docx'),
+        );
+        self::assertSame('application/vnd.ms-excel', $this->storedType($this->ole('Workbook'), 'stock.xls'));
+        self::assertSame('application/msword', $this->storedType($this->ole('WordDocument'), 'spec.doc'));
+    }
+
+    public function test_office_type_ignores_the_filename(): void
+    {
+        self::assertSame(
+            'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+            $this->storedType($this->ooxml('xl/workbook.xml'), 'renamed.pdf'),
+        );
+    }
+
+    public function test_rejects_macro_enabled_ooxml(): void
+    {
+        $this->expectException(ValidationException::class);
+
+        $this->handler($this->reader(true), new InMemoryAttachmentRepository(), new InMemoryAttachmentStorage())
+            ->handle($this->request($this->ooxml('xl/workbook.xml', 'xl/vbaProject.bin'), 'stock.xlsx'));
+    }
+
+    public function test_rejects_legacy_office_file_with_macros(): void
+    {
+        $this->expectException(ValidationException::class);
+
+        $this->handler($this->reader(true), new InMemoryAttachmentRepository(), new InMemoryAttachmentStorage())
+            ->handle($this->request($this->ole('Workbook', '_VBA_PROJECT_CUR'), 'stock.xls'));
+    }
+
+    public function test_rejects_a_plain_zip(): void
+    {
+        $this->expectException(ValidationException::class);
+
+        $this->handler($this->reader(true), new InMemoryAttachmentRepository(), new InMemoryAttachmentStorage())
+            ->handle($this->request("PK\x03\x04" . str_repeat("\x00", 26) . 'notes.txt' . 'hello', 'bundle.zip'));
+    }
+
+    public function test_size_cap_is_50_megabytes(): void
+    {
+        $psr17 = new Psr17Factory();
+        $request = static fn (int $declared): ServerRequest => (new ServerRequest('POST', '/public/forms/k/attachments'))
+            ->withAttribute(Router::PARAMETERS_ATTRIBUTE, ['public_form_key' => 'k'])
+            ->withUploadedFiles(['file' => new UploadedFile(
+                $psr17->createStream((string) base64_decode(self::PNG, true)),
+                $declared,
+                UPLOAD_ERR_OK,
+                'photo.png',
+                'image/png',
+            )]);
+
+        $handler = $this->handler($this->reader(true), new InMemoryAttachmentRepository(), new InMemoryAttachmentStorage());
+        self::assertSame(201, $handler->handle($request(50 * 1024 * 1024))->getStatusCode());
+
+        $this->expectException(ValidationException::class);
+        $handler->handle($request(50 * 1024 * 1024 + 1));
+    }
+
     public function test_404_when_form_has_no_file_field(): void
     {
         $response = $this->handler($this->reader(false), new InMemoryAttachmentRepository(), new InMemoryAttachmentStorage())

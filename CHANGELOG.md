@@ -5,6 +5,24 @@ there are no semver release tags yet, so entries are keyed by date (newest first
 deploys are the de-facto releases. June 2026 is backfilled at milestone granularity; July 2026
 at PR granularity. References are `(#issue → #PR)`.
 
+## 2026-12-20 — attachments accept Excel and Word files (deployed to production)
+
+Deploy to `contact.ayane.co.jp` on the day of the merge: **one backend file**
+(`src/Attachment/UploadAttachmentHandler.php`), no migration, no console or widget change.
+References are `(#issue → #PR)`.
+
+### Changed
+
+- **The public attachment endpoint accepts Excel and Word files, up to 50 MB.** A first-party
+  site that asks visitors for the spreadsheet they work with could not receive it: `.xlsx`,
+  `.xls`, `.docx` and `.doc` were rejected as `unsupported_type`, and the cap was 5 MB. The four
+  types are now on the allowlist and the cap is 50 MB. The type is still decided **from the bytes**
+  — the two Office containers are recognised by their own structure because libmagic reports
+  them inconsistently (`application/zip`, `application/octet-stream`, `application/CDFV2`).
+  **Macro-enabled files stay rejected** (`.xlsm` / `.docm`, and legacy files carrying a VBA
+  project), as does a plain zip. The console's per-field size setting (5 / 10 / 25 MB) is display
+  configuration and is not what the server enforces. (#608)
+
 ## 2026-08-15 — the embed distribution becomes reachable under SRI (deployed to production)
 
 Deploy to `contact.ayane.co.jp` from `main@aa37c27`. **Two files were sent** — `public_html/.htaccess`
