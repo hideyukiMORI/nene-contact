@@ -29,6 +29,7 @@ use Nene2\Http\RuntimeApplicationFactory;
 use Nene2\Http\UtcClock;
 use Nene2\Log\MonologLoggerFactory;
 use Nene2\Log\RequestIdHolder;
+use Nene2\Middleware\MiddlewareDispatcher;
 use NeneContact\ApplicationServiceProvider;
 use NeneContact\Auth\AdminApiAuthMiddleware;
 use NeneContact\Auth\CapabilityMiddleware;
@@ -360,16 +361,8 @@ final readonly class RuntimeServiceProvider implements ServiceProviderInterface
                         throw new LogicException('Public submit throttle middleware service is invalid.');
                     }
 
-                    $publicFormReader = $container->get(PublicFormReaderInterface::class);
-
-                    if (!$publicFormReader instanceof PublicFormReaderInterface) {
-                        throw new LogicException('Public form reader service is invalid.');
-                    }
-
-                    $cors = new PublicCorsMiddleware($publicFormReader);
-
                     // Per-route body cap: 64 KiB for JSON, a larger one for the two multipart upload
-                    // endpoints. Sits after $cors so a public 413 still carries the per-form CORS header.
+                    // endpoints. Public CORS wraps the entire application below.
                     $bodyCap = new RequestBodyCapMiddleware($problemDetails, $streamFactory);
 
                     // Unified auth for the records ingest endpoint POST /api/submissions (embed
@@ -398,7 +391,7 @@ final readonly class RuntimeServiceProvider implements ServiceProviderInterface
                         domainExceptionHandlers: $exceptionHandlers,
                         requestIdHolder: $requestIdHolder,
                         routeRegistrars: $routeRegistrars,
-                        authMiddleware: [$cors, $bodyCap, $throttle, $orgResolver, $serviceApiAuth, $adminAuth, $capability],
+                        authMiddleware: [$bodyCap, $throttle, $orgResolver, $serviceApiAuth, $adminAuth, $capability],
                         debug: $config->debug,
                         machineApiKeyProtectedPaths: [],
                         // The MCP agent read surface stays on the static machine key; the records
@@ -427,7 +420,16 @@ final readonly class RuntimeServiceProvider implements ServiceProviderInterface
                         throw new LogicException('Runtime application factory service is invalid.');
                     }
 
-                    return $factory->create();
+                    $publicFormReader = $container->get(PublicFormReaderInterface::class);
+
+                    if (!$publicFormReader instanceof PublicFormReaderInterface) {
+                        throw new LogicException('Public form reader service is invalid.');
+                    }
+
+                    $cors = new PublicCorsMiddleware($publicFormReader);
+
+                    // Decorate the final response, including framework 413 and rendered 422 errors.
+                    return new MiddlewareDispatcher([$cors], $factory->create());
                 },
             )
             ->set(ResponseEmitter::class, static fn (ContainerInterface $container): ResponseEmitter => new ResponseEmitter());
