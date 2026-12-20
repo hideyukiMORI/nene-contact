@@ -640,6 +640,7 @@
     function askFile(field) {
       clearFooter();
       var input = el('input', { type: 'file', 'class': 'pv-chat__in' });
+      input.multiple = !!(field.config && field.config.multiple);
       var go = function () {
         var files = input.files;
         if ((!files || !files.length) && field.required) {
@@ -735,7 +736,7 @@
     for (name in fileMap) {
       if (Object.prototype.hasOwnProperty.call(fileMap, name)) {
         var files = fileMap[name];
-        for (var i = 0; i < files.length; i++) { uploads.push(uploadOne(files[i])); }
+        for (var i = 0; i < files.length; i++) { uploads.push(uploadOne(files[i], name, locale)); }
       }
     }
     return Promise.all(uploads)
@@ -765,7 +766,7 @@
         }
         return { ok: false };
       })
-      .catch(function () { return { ok: false }; });
+      .catch(function (err) { return { ok: false, fieldError: err && err.uploadMessage }; });
   }
 
   // Minimal inline SVG icons (CSP-safe; built via DOM, not innerHTML).
@@ -852,6 +853,7 @@
         });
       } else if (field.field_type === 'file') {
         input = el('input', { type: 'file', 'class': 'pv-input', name: field.name });
+        input.multiple = !!(field.config && field.config.multiple);
       } else {
         var inputType = field.field_type === 'email' ? 'email' : field.field_type === 'date' ? 'date' : 'text';
         input = el('input', { type: inputType, 'class': 'pv-input', name: field.name });
@@ -953,7 +955,7 @@
     submit.classList.add('pv-is-load');
     form.setAttribute('aria-busy', 'true');
 
-    uploadFiles(controls)
+    uploadFiles(controls, locale)
       .then(function (attachmentIds) {
         var payload = { attachment_ids: attachmentIds, source_url: location.href, locale: locale };
         if (schema.consent_required) {
@@ -999,7 +1001,11 @@
         }
         showMessage(msg, 'err', locale === 'en' ? 'Could not send. Please try again later.' : '送信できませんでした。時間をおいて再度お試しください。');
       })
-      .catch(function () {
+      .catch(function (err) {
+        if (err && err.uploadMessage) {
+          showMessage(msg, 'err', err.uploadMessage);
+          return;
+        }
         showMessage(msg, 'err', locale === 'en' ? 'Network error. Please try again.' : '通信エラーが発生しました。');
       })
       .then(function () {
@@ -1009,13 +1015,13 @@
       });
   }
 
-  function uploadFiles(controls) {
+  function uploadFiles(controls, locale) {
     var uploads = [];
     for (var name in controls) {
       var c = controls[name];
       if (c.field.field_type === 'file' && c.input.files && c.input.files.length) {
         for (var i = 0; i < c.input.files.length; i++) {
-          uploads.push(uploadOne(c.input.files[i]));
+          uploads.push(uploadOne(c.input.files[i], name, locale));
         }
       }
     }
@@ -1024,13 +1030,29 @@
     });
   }
 
-  function uploadOne(file) {
+  function uploadOne(file, name, locale) {
     var fd = new FormData();
     fd.append('file', file);
+    fd.append('field_name', name);
+    var en = locale === 'en';
+    function fail(message) {
+      throw { uploadMessage: file.name + ': ' + message };
+    }
     return fetch(api + '/attachments', { method: 'POST', credentials: 'omit', body: fd })
-      .then(function (r) { return r.ok ? r.json() : null; })
-      .then(function (body) { return body && body.attachment_id ? body.attachment_id : null; })
-      .catch(function () { return null; });
+      .then(function (r) {
+        if (r.status === 413) { fail(en ? 'File too large.' : 'ファイルが大きすぎます。'); }
+        return r.json().then(function (body) {
+          if (r.ok && body && body.attachment_id) { return body.attachment_id; }
+          var code = body && body.errors && body.errors[0] && body.errors[0].code;
+          if (code === 'too_large') { fail(en ? 'Check file size.' : 'ファイルの容量を確認してください。'); }
+          if (code === 'unsupported_type') { fail(en ? 'Unsupported file type.' : 'この形式は添付できません。'); }
+          fail(en ? 'Upload failed.' : '添付できませんでした。');
+        });
+      })
+      .catch(function (err) {
+        if (err && err.uploadMessage) { throw err; }
+        fail(en ? 'Upload failed. Check your connection.' : '添付できませんでした。通信状態を確認してください。');
+      });
   }
 
   function applyValidationErrors(controls, body, msg, locale) {

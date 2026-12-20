@@ -523,6 +523,7 @@ function TypeSections({
                   { v: 5, label: '5MB' },
                   { v: 10, label: '10MB' },
                   { v: 25, label: '25MB' },
+                  { v: 50, label: '50MB' },
                 ]}
               />
             </CtrlRow>

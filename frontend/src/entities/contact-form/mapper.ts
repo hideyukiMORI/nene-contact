@@ -283,7 +283,7 @@ function toFieldTypeConfig(type: string, raw: unknown): FieldTypeConfig | null {
         fmtImage: bool('fmt_image', true),
         fmtPdf: bool('fmt_pdf', true),
         fmtDoc: bool('fmt_doc', false),
-        maxSize: size === 5 || size === 25 ? size : 10,
+        maxSize: size === 5 || size === 25 || size === 50 ? size : 10,
         multiple: bool('multiple', false),
         maxCount: num('max_count', 3),
       };

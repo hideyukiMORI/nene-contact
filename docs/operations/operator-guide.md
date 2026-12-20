@@ -186,3 +186,23 @@ Notes:
 - [Embed widget contract](../explanation/embed-widget-spec.md)
 
 Last updated: 2026-06-04
+
+### Rolling out file field limits
+
+Before enabling enforcement, review existing file fields, including fields created
+through the API. An explicit configuration with all groups disabled rejects every
+upload. Fields without a configuration retain the global format and size limits.
+Images include JPEG, PNG, GIF and WebP. Documents include Word, Excel, CSV and
+plain text. PDF has its own switch. The server detects the type from the content.
+
+1. Release the updated field configuration normalizer and console first. Set and
+   save the intended limits for each affected form. A previously saved 25 MB
+   setting stays at 25 MB until changed. Verify the public schema from an allowed
+   origin. Confirm that the web PHP upload and POST limits accommodate the chosen
+   file size plus multipart overhead.
+2. Publish the updated embed script before tightening the handlers. Update pinned
+   copies too. Older clients may omit rejected files or target only the first field.
+3. Release the upload and submission handlers with AttachmentPolicy. Each upload
+   is a separate request. Final submission checks the current policy and counts
+   unique pending files per field before creating a submission. Test an accepted
+   file and a rejection using the deployed form.

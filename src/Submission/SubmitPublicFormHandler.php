@@ -10,6 +10,7 @@ use Nene2\Http\JsonResponseFactory;
 use Nene2\Routing\Router;
 use Nene2\Validation\ValidationError;
 use Nene2\Validation\ValidationException;
+use NeneContact\Attachment\AttachmentPolicy;
 use NeneContact\Attachment\AttachmentRepositoryInterface;
 use NeneContact\ContactForm\ContactForm;
 use NeneContact\ContactForm\FieldType;
@@ -59,11 +60,20 @@ final readonly class SubmitPublicFormHandler implements RequestHandlerInterface
             }
         }
 
+        $pending = $this->pendingAttachments($form, $body['attachment_ids'] ?? []);
+        $counts = array_count_values($pending);
         $errors = [];
         $values = [];
 
         foreach ($form->fields as $field) {
             if ($field->fieldType === FieldType::Honeypot->value) {
+                continue;
+            }
+
+            if ($field->fieldType === FieldType::File->value) {
+                if ($field->required && !isset($counts[$field->name])) {
+                    $errors[] = new ValidationError($field->name, 'A file is required.', 'required');
+                }
                 continue;
             }
 
@@ -108,22 +118,52 @@ final readonly class SubmitPublicFormHandler implements RequestHandlerInterface
 
         $submission = $this->useCase->execute($form, $values, $ip, $userAgent, $sourceUrl, $locale);
 
-        // Link any attachments uploaded for this form to the new submission (D12). Invalid
-        // or already-linked ids are ignored — they never fail the submission.
-        if ($submission->id !== null && $form->id !== null && is_array($body['attachment_ids'] ?? null)) {
-            foreach ($body['attachment_ids'] as $rawId) {
-                $attachmentId = (int) $rawId;
-                if ($attachmentId <= 0) {
-                    continue;
-                }
-
-                if ($this->attachments->findPendingForLink($attachmentId, $form->organizationId, $form->id) !== null) {
-                    $this->attachments->linkToSubmission($attachmentId, $form->organizationId, $submission->id);
-                }
+        if ($submission->id !== null) {
+            foreach (array_keys($pending) as $attachmentId) {
+                $this->attachments->linkToSubmission($attachmentId, $form->organizationId, $submission->id);
             }
         }
 
         return $this->response->create(['id' => $submission->id, 'status' => $submission->status], 201);
+    }
+
+    /** @return array<int, string> Unique pending ids mapped to file fields, validated before any writes. */
+    private function pendingAttachments(ContactForm $form, mixed $ids): array
+    {
+        if (!is_array($ids) || $form->id === null) {
+            return [];
+        }
+
+        $pending = [];
+        $counts = [];
+        foreach ($ids as $raw) {
+            if (!is_int($raw) && !(is_string($raw) && ctype_digit($raw))) {
+                continue;
+            }
+            $id = (int) $raw;
+            if ($id <= 0 || isset($pending[$id])) {
+                continue;
+            }
+            $item = $this->attachments->findPendingForLink($id, $form->organizationId, $form->id);
+            if ($item === null) {
+                continue;
+            }
+
+            $name = $item->fieldName;
+            $policy = AttachmentPolicy::find($form, $name);
+            if ($policy === null) {
+                throw new ValidationException([new ValidationError('attachment_ids', 'File field no longer available.', 'invalid')]);
+            }
+            $counts[$name] = ($counts[$name] ?? 0) + 1;
+            if ($policy->maxCount !== null && $counts[$name] > $policy->maxCount) {
+                throw new ValidationException([new ValidationError($name, 'Too many files. Maximum: ' . $policy->maxCount . '.', 'too_many')]);
+            }
+            $policy->checkSize($item->sizeBytes);
+            $policy->checkType($item->contentType);
+            $pending[$id] = $name;
+        }
+
+        return $pending;
     }
 
     /**

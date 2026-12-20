@@ -127,7 +127,7 @@ export type TextareaRows = 'sm' | 'md' | 'lg';
 export type DateMode = 'date' | 'datetime' | 'time';
 export type DateRange = 'none' | 'future' | 'past' | 'between';
 export type DateDefault = 'none' | 'today';
-export type FileMaxSize = 5 | 10 | 25;
+export type FileMaxSize = 5 | 10 | 25 | 50;
 
 export interface CharLimit {
   minOn: boolean;

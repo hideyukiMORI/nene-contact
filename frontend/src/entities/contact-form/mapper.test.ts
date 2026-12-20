@@ -9,6 +9,29 @@ import {
 } from '@/entities/contact-form/mapper';
 
 describe('contact-form mappers', () => {
+  it('preserves the 50 MB file policy across a builder edit', () => {
+    const config = {
+      fmt_image: true,
+      fmt_pdf: true,
+      fmt_doc: true,
+      max_size: 50,
+      multiple: true,
+      max_count: 5,
+    };
+    const field = { field_type: 'file' as const, name: 'file', label: { ja: '資料' }, config };
+    const draft = toContactFormDraft({
+      id: 1,
+      name: 'Contact',
+      public_form_key: 'sample',
+      default_locale: 'ja',
+      locales: ['ja'],
+      status: 'active',
+      consent_required: false,
+      fields: [field],
+    });
+    expect(toCreateContactFormDto(draft).fields[0]).toMatchObject({ config });
+  });
+
   it('maps a contact form DTO to the model', () => {
     const model = toContactForm({
       id: 3,
